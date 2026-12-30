@@ -1,0 +1,12 @@
+CREATE TABLE public.financial_transactions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL DEFAULT auth.uid(), description text NOT NULL CHECK (length(trim(description)) BETWEEN 1 AND 80), category text NOT NULL DEFAULT 'Outros' CHECK (length(category) BETWEEN 1 AND 50), amount_cents bigint NOT NULL CHECK (amount_cents > 0 AND amount_cents <= 100000000000), kind text NOT NULL CHECK (kind IN ('income','expense')), occurred_on date NOT NULL DEFAULT current_date, created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.financial_transactions TO authenticated;
+GRANT ALL ON public.financial_transactions TO service_role;
+ALTER TABLE public.financial_transactions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Owners read transactions" ON public.financial_transactions FOR SELECT TO authenticated USING (user_id = (select auth.uid()));
+CREATE POLICY "Owners insert transactions" ON public.financial_transactions FOR INSERT TO authenticated WITH CHECK (user_id = (select auth.uid()));
+CREATE POLICY "Owners update transactions" ON public.financial_transactions FOR UPDATE TO authenticated USING (user_id = (select auth.uid())) WITH CHECK (user_id = (select auth.uid()));
+CREATE POLICY "Owners delete transactions" ON public.financial_transactions FOR DELETE TO authenticated USING (user_id = (select auth.uid()));
+CREATE INDEX financial_transactions_user_date_idx ON public.financial_transactions (user_id, occurred_on DESC, id DESC);
+CREATE FUNCTION public.finance_month_summary(start_date date, end_date date) RETURNS TABLE(income_cents numeric, expense_cents numeric) LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public AS $$ SELECT coalesce(sum(amount_cents) FILTER (WHERE kind = 'income'),0), coalesce(sum(amount_cents) FILTER (WHERE kind = 'expense'),0) FROM public.financial_transactions WHERE user_id = (select auth.uid()) AND occurred_on >= start_date AND occurred_on < end_date; $$;
+REVOKE EXECUTE ON FUNCTION public.finance_month_summary(date,date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.finance_month_summary(date,date) TO authenticated, service_role;
