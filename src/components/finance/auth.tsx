@@ -1,23 +1,251 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { User } from '@supabase/supabase-js';
-import { supabase } from '@/integrations/supabase/client';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-const AuthContext = createContext<{user:User|null;loading:boolean}>({user:null,loading:true});
-export function AuthProvider({children}: {children:ReactNode}) {
- const [user,setUser] = useState<User|null>(null);const [loading,setLoading] = useState(true);
- useEffect(() => {let active=true;let revision=0;const refresh=() => {const current=++revision;void supabase.auth.getUser().then(({data}) => {if(active && revision === current){setUser(data.user);setLoading(false);}}).catch(() => {if(active && revision===current){setUser(null);setLoading(false);}});}; const {data:{subscription}} = supabase.auth.onAuthStateChange(() => {queueMicrotask(refresh);});refresh();return () => {active=false;subscription.unsubscribe();};},[]);
- return <AuthContext.Provider value={{user,loading}}>{children}</AuthContext.Provider>;
+import type { User } from '@supabase/supabase-js';
+import { Eye, EyeOff } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { supabase } from '@/integrations/supabase/client';
+
+export function useFinanceAuth() {
+    const [user, setUser] = useState<User | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        let active = true;
+        supabase.auth.getSession().then(({ data }) => {
+            if (!active) return;
+            setUser(data.session?.user ?? null);
+            setLoading(false);
+        });
+        const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+            setUser(session?.user ?? null);
+            setLoading(false);
+        });
+        return () => {
+            active = false;
+            data.subscription.unsubscribe();
+        };
+    }, []);
+
+    return { user, loading };
 }
-export const useFinanceAuth = () => useContext(AuthContext);
-export function AccountDialog({open,onClose}: {open:boolean;onClose:()=>void}) {
- const {user}=useFinanceAuth();const [mode,setMode]=useState<'login'|'signup'|'forgot'>('login');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
- const social=async() => {setBusy(true);setMessage('');const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin}});if(error){setMessage('Não foi possível entrar. Tente novamente.');setBusy(false);}};
- return <Dialog open={open} onOpenChange={v=>{if(!v)onClose();}}><DialogContent><DialogTitle>{user ? 'Minha conta' : mode === 'signup' ? 'Crie sua conta Nova Money' : mode === 'forgot' ? 'Recuperar senha' : 'Entre na Nova Money'}</DialogTitle><DialogDescription>{user ? 'Seus lançamentos ficam separados da demonstração e de outras contas.' : 'Organize suas finanças em uma conta só sua, sem perfil adicional.'}</DialogDescription>{user ? <><p className="account-email">{user.email}</p><button className="primary-button" onClick={async()=>{const {error}=await supabase.auth.signOut();if(error)setMessage('Não foi possível sair. Tente novamente.');else onClose();}}>Sair da conta</button></> : <><form className="transaction-form" onSubmit={async e => {e.preventDefault();setBusy(true);setMessage('');const data=new FormData(e.currentTarget);const email=String(data.get('email'));const password=String(data.get('password')??'');try{if(mode==='signup'){const {error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}});setMessage(error ? 'Não foi possível criar a conta. Verifique os dados e tente novamente.' : 'Confira seu e-mail para confirmar a conta antes de entrar.');}else if(mode==='forgot'){const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+'/reset-password'});setMessage(error ? 'Não foi possível enviar o e-mail. Tente novamente.' : 'Se houver uma conta com este e-mail, você receberá um link para criar uma nova senha.');}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)setMessage('E-mail ou senha inválidos, ou e-mail ainda não confirmado.');else onClose();}}catch{setMessage('Não foi possível conectar. Tente novamente.');}finally{setBusy(false);}}}><label>E-mail<input name="email" type="email" required autoComplete="email"/></label>{mode!=='forgot' && <label>Senha<input name="password" type="password" minLength={8} required autoComplete={mode==='signup'?'new-password':'current-password'}/></label>}<button className="primary-button" type="submit" disabled={busy}>{busy?'Aguarde…':mode==='signup'?'Criar conta':mode==='forgot'?'Enviar link de recuperação':'Entrar'}</button></form>{mode!=='forgot' && <div className="social-buttons"><Button variant="outline" className="google-button" disabled={busy} onClick={()=>social()}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>Continuar com Google</Button></div>}<div className="auth-options"><button onClick={()=>{setMode(mode==='signup'?'login':'signup');setMessage('');}}>{mode==='signup'?'Já tenho uma conta':'Criar uma conta'}</button><button onClick={()=>{setMode(mode==='forgot'?'login':'forgot');setMessage('');}}>{mode==='forgot'?'Voltar para entrar':'Esqueci minha senha'}</button></div></>}{message && <p role="status" className="info-box">{message}</p>}</DialogContent></Dialog>;
+
+export function AccountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const { user } = useFinanceAuth();
+    const [mode, setMode] = useState<'login' | 'signup'>('login');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState('');
+
+    async function submit(e: FormEvent) {
+        e.preventDefault();
+        setBusy(true);
+        setMessage('');
+        const cleanEmail = email.trim();
+        const res =
+            mode === 'login'
+                ? await supabase.auth.signInWithPassword({ email: cleanEmail, password })
+                : await supabase.auth.signUp({ email: cleanEmail, password });
+        setBusy(false);
+        if (res.error) {
+            setMessage(res.error.message);
+            return;
+        }
+        if (mode === 'signup' && !res.data.session) {
+            setMessage('Conta criada! Verifique seu e-mail para confirmar.');
+            return;
+        }
+        setMessage('');
+        onClose();
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+            <DialogContent>
+                {user ? (
+                    <>
+                        <DialogTitle>Sua conta</DialogTitle>
+                        <DialogDescription>Conectado como {user.email}.</DialogDescription>
+                        <button
+                            className="primary-button"
+                            onClick={async () => {
+                                await supabase.auth.signOut();
+                                onClose();
+                            }}
+                        >
+                            Sair da conta
+                        </button>
+                    </>
+                ) : (
+                    <>
+                        <DialogTitle>{mode === 'login' ? 'Entrar na Nova Money' : 'Criar conta'}</DialogTitle>
+                        <DialogDescription>
+                            Use seu e-mail e senha para acessar suas finanças de forma segura.
+                        </DialogDescription>
+                        <form className="transaction-form" onSubmit={submit}>
+                            <label>
+                                E-mail
+                                <input
+                                    type="email"
+                                    required
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="voce@email.com"
+                                />
+                            </label>
+
+                            <label>
+                                Senha
+                                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                                    <input
+                                        type={showPassword ? 'text' : 'password'}
+                                        required
+                                        minLength={6}
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        placeholder="Mínimo 6 caracteres"
+                                        style={{ width: '100%', paddingRight: '42px' }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        aria-label={showPassword ? 'Ocultar senha' : 'Ver senha'}
+                                        title={showPassword ? 'Ocultar senha' : 'Ver senha'}
+                                        style={{
+                                            position: 'absolute',
+                                            right: '10px',
+                                            background: 'transparent',
+                                            border: 'none',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            color: 'inherit',
+                                            opacity: 0.7,
+                                        }}
+                                    >
+                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                    </button>
+                                </div>
+                            </label>
+
+                            <button className="primary-button" type="submit" disabled={busy}>
+                                {busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}
+                            </button>
+                        </form>
+
+                        {message && (
+                            <p role="status" className="info-box" style={{ marginTop: '10px' }}>
+                                {message}
+                            </p>
+                        )}
+
+                        <button
+                            type="button"
+                            className="text-link"
+                            style={{ marginTop: '8px' }}
+                            onClick={() => {
+                                setMessage('');
+                                setMode(mode === 'login' ? 'signup' : 'login');
+                            }}
+                        >
+                            {mode === 'login' ? 'Não tem conta? Criar agora' : 'Já tem conta? Entrar'}
+                        </button>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
 }
+
 export function PasswordReset() {
- const [recovery,setRecovery]=useState(false);const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
- useEffect(()=>{let active=true;const check=()=>{if(window.location.hash.includes('type=recovery'))setRecovery(true);};check();const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{if(active&&event==='PASSWORD_RECOVERY')setRecovery(true);});return()=>{active=false;subscription.unsubscribe();};},[]);
- return <div className="reset-shell"><div className="panel settings-panel"><h1>Nova senha</h1><p>Nova Money — seu dinheiro, com mais propósito.</p>{recovery ? <form className="transaction-form" onSubmit={async e=>{e.preventDefault();setBusy(true);const d=new FormData(e.currentTarget);const password=String(d.get('password'));if(password!==d.get('confirmation')){setMessage('As senhas precisam ser iguais.');setBusy(false);return;}try{const {error}=await supabase.auth.updateUser({password});setMessage(error?'Não foi possível atualizar a senha. Solicite um novo link.':'Senha atualizada com sucesso.');}catch{setMessage('Não foi possível conectar. Tente novamente.');}finally{setBusy(false);}}}><label>Nova senha<input name="password" type="password" minLength={8} required autoComplete="new-password"/></label><label>Confirme a nova senha<input name="confirmation" type="password" minLength={8} required autoComplete="new-password"/></label><button className="primary-button" disabled={busy}>Salvar nova senha</button></form> : <div className="info-box">Abra o link de recuperação recebido por e-mail. Se ele expirou, solicite outro na opção “Esqueci minha senha”.</div>}{message && <p role="status" className="info-box">{message}</p>}<Link to="/" className="text-link">Voltar para a Nova Money</Link></div></div>;
+    const [recovery, setRecovery] = useState(false);
+    const [message, setMessage] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        if (window.location.hash.includes('type=recovery')) {
+            setRecovery(true);
+        }
+        const {
+            data: { subscription },
+        } = supabase.auth.onAuthStateChange((event) => {
+            if (active && event === 'PASSWORD_RECOVERY') {
+                setRecovery(true);
+            }
+        });
+        return () => {
+            active = false;
+            subscription.unsubscribe();
+        };
+    }, []);
+
+    return (
+        <div className="reset-shell">
+            <div className="panel settings-panel">
+                <h1>Nova senha</h1>
+                <p>Nova Money — seu dinheiro, com mais propósito.</p>
+                {recovery ? (
+                    <form
+                        className="transaction-form"
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            setBusy(true);
+                            const d = new FormData(e.currentTarget);
+                            const password = String(d.get('password'));
+                            if (password !== d.get('confirmation')) {
+                                setMessage('As senhas precisam ser iguais.');
+                                setBusy(false);
+                                return;
+                            }
+                            try {
+                                const { error } = await supabase.auth.updateUser({ password });
+                                setMessage(
+                                    error
+                                        ? 'Não foi possível atualizar a senha. Solicite um novo link.'
+                                        : 'Senha atualizada com sucesso.',
+                                );
+                            } catch {
+                                setMessage('Não foi possível conectar. Tente novamente.');
+                            } finally {
+                                setBusy(false);
+                            }
+                        }}
+                    >
+                        <label>
+                            Nova senha
+                            <input name="password" type="password" minLength={8} required autoComplete="new-password" />
+                        </label>
+                        <label>
+                            Confirme a nova senha
+                            <input
+                                name="confirmation"
+                                type="password"
+                                minLength={8}
+                                required
+                                autoComplete="new-password"
+                            />
+                        </label>
+                        <button className="primary-button" disabled={busy}>
+                            Salvar nova senha
+                        </button>
+                    </form>
+                ) : (
+                    <div className="info-box">
+                        Abra o link de recuperação recebido por e-mail. Se ele expirou, solicite outro na opção
+                        “Esqueci minha senha”.
+                    </div>
+                )}
+                {message && (
+                    <p role="status" className="info-box">
+                        {message}
+                    </p>
+                )}
+                <Link to="/" className="text-link">
+                    Voltar para a Nova Money
+                </Link>
+            </div>
+        </div>
+    );
 }

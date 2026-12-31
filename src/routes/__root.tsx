@@ -10,7 +10,6 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 
-import { AuthProvider } from "@/components/finance/auth";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -79,9 +78,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Nova Money — Organização financeira" },
-      { name: "description", content: "Organize suas finanças e planeje seus sonhos com a Nova Money." },
+      {
+        name: "description",
+        content: "Organize suas finanças e planeje seus sonhos com a Nova Money.",
+      },
       { property: "og:title", content: "Nova Money — Organização financeira" },
-      { property: "og:description", content: "Organize suas finanças e planeje seus sonhos com a Nova Money." },
+      {
+        property: "og:description",
+        content: "Organize suas finanças e planeje seus sonhos com a Nova Money.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -119,7 +124,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <AuthProvider><Outlet /></AuthProvider>
+      <Outlet />{" "}
     </QueryClientProvider>
   );
 }

@@ -17,16 +17,6 @@ import {
 } from "@/lib/entrepreneur";
 
 describe("Entrepreneur sales & routing", () => {
-  it("matches /vendas route", () => {
-    const router = createRouter({
-      routeTree,
-      context: { queryClient: new QueryClient() },
-    });
-    const matches = router.matchRoutes("/vendas");
-
-    expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
-  });
-
   it("summarizes paid, pending, and average ticket correctly", () => {
     const summary = summarizeSales(SAMPLE_SALES);
 

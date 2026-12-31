@@ -164,8 +164,7 @@ export function applyPaymentToLinkedCharges(
 }
 
 /**
- * Deducts a charge payment from the linked category's saved amount (limit)
- * and records it in spent.
+ * Deducts a charge payment solely from the linked category's saved amount (limit).
  */
 export function applyChargePaymentToCategories(
   categories: BudgetCategoryItem[],
@@ -180,7 +179,6 @@ export function applyChargePaymentToCategories(
     return {
       ...cat,
       limit: Math.max(0, cat.limit - paymentAmount),
-      spent: cat.spent + paymentAmount,
     };
   });
 }
@@ -350,29 +348,32 @@ export function parseSalesCsv(csvText: string): Omit<SaleRecord, "id" | "date">[
 
   if (lines.length === 0) return [];
 
-  const delimiter = lines[0].includes(";") ? ";" : ",";
+  const delimiter = lines[0]?.includes(";") ? ";" : ",";
   const results: Omit<SaleRecord, "id" | "date">[] = [];
 
   for (let i = 0; i < lines.length; i++) {
-    const cols = lines[i].split(delimiter).map((c) => c.replace(/^"|"$/g, "").trim());
+    const cols = (lines[i] ?? "").split(delimiter).map((c) => c.replace(/^"|"$/g, "").trim());
     if (cols.length < 2) continue;
+
+    const firstCol = cols[0] ?? "";
+    const lastCol = cols[cols.length - 1] ?? "";
 
     if (
       i === 0 &&
-      (cols[0].toLowerCase().includes("produto") ||
-        cols[0].toLowerCase().includes("descri") ||
-        cols[cols.length - 1].toLowerCase().includes("valor"))
+      (firstCol.toLowerCase().includes("produto") ||
+        firstCol.toLowerCase().includes("descri") ||
+        lastCol.toLowerCase().includes("valor"))
     ) {
       continue;
     }
 
-    const amount = parseAmount(cols[cols.length - 1]);
+    const amount = parseAmount(lastCol);
     if (!Number.isFinite(amount) || amount <= 0) continue;
 
-    const product = cols[0] || "Venda importada";
+    const product = firstCol || "Venda importada";
     const customer = cols.length >= 3 ? cols[1] || "Cliente avulso" : "Cliente avulso";
-    const channel = cols.length >= 4 ? normalizeChannel(cols[2]) : "Pix";
-    const status = cols.length >= 5 ? normalizeStatus(cols[3]) : "paid";
+    const channel = cols.length >= 4 ? normalizeChannel(cols[2] ?? "") : "Pix";
+    const status = cols.length >= 5 ? normalizeStatus(cols[3] ?? "") : "paid";
 
     results.push({
       product: product.slice(0, 80),

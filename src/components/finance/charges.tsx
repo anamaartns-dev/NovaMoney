@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Clock3,
   Link2,
+  Pencil,
   Plus,
   Receipt,
+  Repeat,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -22,12 +24,17 @@ import type { BudgetCategoryItem, ChargeItem } from "@/lib/entrepreneur";
 const money = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+export function isRecurringCharge(dueDate: string): boolean {
+  return dueDate.trim().toLowerCase().startsWith("todo dia");
+}
+
 export function ChargesPanel({
   charges,
   categories,
   visible,
   onAddCharge,
   onPayCharge,
+  onUpdateChargeAmount,
   onDeleteCharge,
 }: {
   charges: ChargeItem[];
@@ -35,11 +42,16 @@ export function ChargesPanel({
   visible: boolean;
   onAddCharge: (charge: Omit<ChargeItem, "id">) => void;
   onPayCharge: (chargeId: string, amount: number) => void;
+  onUpdateChargeAmount?: (chargeId: string, newTotal: number) => void;
   onDeleteCharge: (chargeId: string) => void;
 }) {
   const [newOpen, setNewOpen] = useState(false);
+  const [chargeType, setChargeType] = useState<"once" | "monthly">("monthly");
+  const [dueDay, setDueDay] = useState("10");
   const [payingCharge, setPayingCharge] = useState<ChargeItem | null>(null);
   const [payAmount, setPayAmount] = useState("");
+  const [editingCharge, setEditingCharge] = useState<ChargeItem | null>(null);
+  const [editTotalAmount, setEditTotalAmount] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("none");
 
   const mask = (v: number) => (visible ? money(v) : "R$ •••••");
@@ -67,13 +79,15 @@ export function ChargesPanel({
       <div className="sales-toolbar">
         <div className="sales-mode-pill">
           <Receipt size={15} />
-          <span>Cobranças vinculadas às suas categorias</span>
+          <span>Cobranças fixas mensais ou únicas vinculadas às categorias</span>
         </div>
         <button
           type="button"
           className="primary-button"
           onClick={() => {
             setSelectedCategoryId("none");
+            setChargeType("monthly");
+            setDueDay("10");
             setNewOpen(true);
           }}
         >
@@ -133,8 +147,8 @@ export function ChargesPanel({
           <div>
             <h2>Minhas cobranças</h2>
             <p>
-              Vincule uma cobrança a uma categoria. Ao descontar um pagamento aqui, o valor é
-              abatido automaticamente do valor guardado na categoria vinculada.
+              Cobranças recorrentes todo mês renovam automaticamente após o pagamento, e você pode
+              ajustar o valor a qualquer momento (ideal para água, luz e faturas variáveis).
             </p>
           </div>
         </div>
@@ -148,6 +162,7 @@ export function ChargesPanel({
                   ? Math.min(100, Math.round((charge.paidAmount / charge.totalAmount) * 100))
                   : 0;
               const isPaidOff = remaining <= 0;
+              const recurring = isRecurringCharge(charge.dueDate);
               const linkedCategory = charge.categoryId
                 ? categoryMap.get(charge.categoryId)
                 : undefined;
@@ -155,12 +170,18 @@ export function ChargesPanel({
               return (
                 <div className="budget-row category-budget-row" key={charge.id}>
                   <span className={`category-icon ${isPaidOff ? "green" : "orange"}`}>
-                    <Receipt size={20} />
+                    {recurring ? <Repeat size={20} /> : <Receipt size={20} />}
                   </span>
 
                   <div className="category-budget-main">
                     <div className="charge-title-row">
                       <strong>{charge.title}</strong>
+                      {recurring && (
+                        <span className="charge-link-badge">
+                          <Repeat size={11} />
+                          Mensal
+                        </span>
+                      )}
                       {linkedCategory && (
                         <span className="charge-link-badge">
                           <Link2 size={11} />
@@ -183,6 +204,21 @@ export function ChargesPanel({
                       {isPaidOff ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}
                       {isPaidOff ? "Quitada" : "Em aberto"}
                     </span>
+
+                    {onUpdateChargeAmount && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        title="Atualizar valor da fatura do mês"
+                        aria-label={`Editar valor de ${charge.title}`}
+                        onClick={() => {
+                          setEditingCharge(charge);
+                          setEditTotalAmount(String(charge.totalAmount));
+                        }}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                    )}
 
                     {!isPaidOff && (
                       <button
@@ -213,17 +249,17 @@ export function ChargesPanel({
 
         <div className="table-footer">
           <ShieldCheck size={13} />
-          Ao descontar um pagamento em uma cobrança vinculada, o valor guardado na categoria
-          correspondente é atualizado automaticamente.
+          Ao quitar uma cobrança recorrente todo mês, ela já fica pronta para o próximo ciclo com
+          alerta automático perto do vencimento.
         </div>
       </article>
 
+      {/* Modal: Nova cobrança */}
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
         <DialogContent>
           <DialogTitle>Nova cobrança</DialogTitle>
           <DialogDescription>
-            Cadastre uma cobrança e vincule a uma categoria para descontar automaticamente quando
-            ela for paga.
+            Defina se a conta se repete todo mês (ex.: Água, Aluguel) ou se é uma cobrança única.
           </DialogDescription>
           <form
             className="transaction-form"
@@ -232,15 +268,23 @@ export function ChargesPanel({
               const data = new FormData(e.currentTarget);
               const title = String(data.get("title") ?? "").trim();
               const totalAmount = Number(data.get("totalAmount"));
-              const dueDate = String(data.get("dueDate") ?? "").trim();
+              const rawDate = String(data.get("dueDate") ?? "").trim();
               if (!title || !Number.isFinite(totalAmount) || totalAmount <= 0) return;
+
+              const safeDay = Math.min(31, Math.max(1, Number(dueDay) || 10));
+              const formattedDue =
+                chargeType === "monthly"
+                  ? `Todo dia ${String(safeDay).padStart(2, "0")}`
+                  : rawDate
+                    ? rawDate.split("-").reverse().join("/")
+                    : "Única";
 
               onAddCharge({
                 title,
                 totalAmount,
                 paidAmount: 0,
                 categoryId: selectedCategoryId === "none" ? null : selectedCategoryId,
-                dueDate: dueDate || "Mensal",
+                dueDate: formattedDue,
               });
               setNewOpen(false);
             }}
@@ -251,9 +295,45 @@ export function ChargesPanel({
                 name="title"
                 required
                 maxLength={80}
-                placeholder="Ex.: Curso de Design, Parcela Notebook"
+                placeholder="Ex.: Conta de água, Aluguel, Internet"
               />
             </label>
+
+            <label>
+              Frequência / Prazo
+              <Select
+                value={chargeType}
+                onValueChange={(v) => setChargeType(v as "once" | "monthly")}
+              >
+                <SelectTrigger aria-label="Frequência da cobrança">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="monthly">Recorrente todo mês (fatura fixa/variável)</SelectItem>
+                  <SelectItem value="once">Cobrança única / Data específica</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+
+            {chargeType === "monthly" ? (
+              <label>
+                Dia do vencimento todo mês (1 a 31)
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  required
+                  value={dueDay}
+                  onChange={(e) => setDueDay(e.target.value)}
+                />
+              </label>
+            ) : (
+              <label>
+                Data de vencimento
+                <input name="dueDate" type="date" />
+              </label>
+            )}
+
             <label>
               Vincular à categoria (opcional)
               <Select value={selectedCategoryId} onValueChange={setSelectedCategoryId}>
@@ -270,8 +350,9 @@ export function ChargesPanel({
                 </SelectContent>
               </Select>
             </label>
+
             <label>
-              Valor total da cobrança (R$)
+              Valor da cobrança (R$)
               <input
                 name="totalAmount"
                 type="number"
@@ -281,10 +362,7 @@ export function ChargesPanel({
                 placeholder="0,00"
               />
             </label>
-            <label>
-              Vencimento / Prazo (opcional)
-              <input name="dueDate" maxLength={30} placeholder="Ex.: 10 jan, 2027" />
-            </label>
+
             <button className="primary-button" type="submit">
               <Check size={17} />
               Salvar cobrança
@@ -293,16 +371,19 @@ export function ChargesPanel({
         </DialogContent>
       </Dialog>
 
+      {/* Modal: Descontar pagamento */}
       <Dialog open={payingCharge !== null} onOpenChange={(open) => !open && setPayingCharge(null)}>
         <DialogContent>
           <DialogTitle>Descontar pagamento</DialogTitle>
           <DialogDescription>
             {payingCharge
-              ? `Informe o valor pago para descontar de “${payingCharge.title}”.${
-                  payingCharge.categoryId && categoryMap.get(payingCharge.categoryId)
-                    ? ` Também será descontado de “${categoryMap.get(payingCharge.categoryId)?.name}” (guardado: ${mask(categoryMap.get(payingCharge.categoryId)?.limit ?? 0)}).`
-                    : ""
-                }`
+              ? `Informe o valor pago para descontar de “${payingCharge.title}”.${payingCharge.categoryId && categoryMap.get(payingCharge.categoryId)
+                ? ` Também será descontado de “${categoryMap.get(payingCharge.categoryId)?.name}” (guardado: ${mask(categoryMap.get(payingCharge.categoryId)?.limit ?? 0)}).`
+                : ""
+              }${isRecurringCharge(payingCharge.dueDate)
+                ? " Como esta é uma cobrança recorrente mensal, ao quitar o valor total ela já será preparada para o próximo mês."
+                : ""
+              }`
               : ""}
           </DialogDescription>
           <form
@@ -330,6 +411,48 @@ export function ChargesPanel({
             <button className="primary-button" type="submit">
               <Check size={17} />
               Confirmar desconto
+            </button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Atualizar valor da fatura (ex.: Água/Luz do mês) */}
+      <Dialog
+        open={editingCharge !== null}
+        onOpenChange={(open) => !open && setEditingCharge(null)}
+      >
+        <DialogContent>
+          <DialogTitle>Atualizar valor da fatura</DialogTitle>
+          <DialogDescription>
+            {editingCharge
+              ? `Defina o novo valor de “${editingCharge.title}” para este mês (ex.: conta de água ou energia variável).`
+              : ""}
+          </DialogDescription>
+          <form
+            className="transaction-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!editingCharge || !onUpdateChargeAmount) return;
+              const val = Number(editTotalAmount);
+              if (!Number.isFinite(val) || val <= 0) return;
+              onUpdateChargeAmount(editingCharge.id, val);
+              setEditingCharge(null);
+            }}
+          >
+            <label>
+              Novo valor do mês (R$)
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                value={editTotalAmount}
+                onChange={(e) => setEditTotalAmount(e.target.value)}
+              />
+            </label>
+            <button className="primary-button" type="submit">
+              <Check size={17} />
+              Salvar novo valor
             </button>
           </form>
         </DialogContent>
