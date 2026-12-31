@@ -10,8 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AfiliadosRouteImport } from './routes/afiliados'
-import { Route as CartoesRouteImport } from './routes/cartoes'
 import { Route as CobrancasRouteImport } from './routes/cobrancas'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as MetasRouteImport } from './routes/metas'
@@ -22,16 +20,6 @@ import { Route as TransacoesRouteImport } from './routes/transacoes'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AfiliadosRoute = AfiliadosRouteImport.update({
-  id: '/afiliados',
-  path: '/afiliados',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CartoesRoute = CartoesRouteImport.update({
-  id: '/cartoes',
-  path: '/cartoes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CobrancasRoute = CobrancasRouteImport.update({
@@ -67,8 +55,6 @@ const TransacoesRoute = TransacoesRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/afiliados': typeof AfiliadosRoute
-  '/cartoes': typeof CartoesRoute
   '/cobrancas': typeof CobrancasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/metas': typeof MetasRoute
@@ -78,8 +64,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/afiliados': typeof AfiliadosRoute
-  '/cartoes': typeof CartoesRoute
   '/cobrancas': typeof CobrancasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/metas': typeof MetasRoute
@@ -90,8 +74,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/afiliados': typeof AfiliadosRoute
-  '/cartoes': typeof CartoesRoute
   '/cobrancas': typeof CobrancasRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/metas': typeof MetasRoute
@@ -103,8 +85,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/afiliados'
-    | '/cartoes'
     | '/cobrancas'
     | '/configuracoes'
     | '/metas'
@@ -114,8 +94,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/afiliados'
-    | '/cartoes'
     | '/cobrancas'
     | '/configuracoes'
     | '/metas'
@@ -125,8 +103,6 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/afiliados'
-    | '/cartoes'
     | '/cobrancas'
     | '/configuracoes'
     | '/metas'
@@ -137,8 +113,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AfiliadosRoute: typeof AfiliadosRoute
-  CartoesRoute: typeof CartoesRoute
   CobrancasRoute: typeof CobrancasRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   MetasRoute: typeof MetasRoute
@@ -154,20 +128,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/afiliados': {
-      id: '/afiliados'
-      path: '/afiliados'
-      fullPath: '/afiliados'
-      preLoaderRoute: typeof AfiliadosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/cartoes': {
-      id: '/cartoes'
-      path: '/cartoes'
-      fullPath: '/cartoes'
-      preLoaderRoute: typeof CartoesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cobrancas': {
@@ -217,8 +177,6 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AfiliadosRoute: AfiliadosRoute,
-  CartoesRoute: CartoesRoute,
   CobrancasRoute: CobrancasRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   MetasRoute: MetasRoute,

@@ -22,7 +22,7 @@ const nav = [
 ] as const;
 
 const money = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-type Screen = 'overview' | 'transactions' | 'budgets' | 'goals' | 'cards' | 'affiliates' | 'settings' | 'charges';
+type Screen = 'overview' | 'transactions' | 'budgets' | 'goals' | 'settings' | 'charges';
 
 function applyDocumentTheme(nextTheme: 'light' | 'dark') {
   if (typeof document === 'undefined') return;
@@ -379,7 +379,7 @@ export function Platform({ screen = 'overview' }: { screen?: Screen }) {
     );
   }
 
-  const baseTitle = ({ overview: 'Visão geral', transactions: 'Transações', budgets: 'Categorias', goals: 'Metas financeiras', cards: 'Meus cartões', affiliates: 'Programa de afiliados', settings: 'Configurações', sales: 'Visão geral', charges: 'Cobranças' })[screen];
+  const baseTitle = ({ overview: 'Visão geral', transactions: 'Transações', budgets: 'Categorias', goals: 'Metas financeiras', settings: 'Configurações', charges: 'Cobranças' })[screen];
   const title = adminView ? 'Administrar acessos' : baseTitle;
   const mask = (v: number) => (visible ? money(v) : 'R$ •••••');
 
