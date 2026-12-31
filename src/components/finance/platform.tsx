@@ -9,7 +9,7 @@ import { ChargesPanel, isRecurringCharge } from '@/components/finance/charges';
 import { supabase } from '@/integrations/supabase/client';
 import { addTransaction } from '@/lib/finance.functions';
 import { applyChargePaymentToCategories, type BudgetCategoryItem, type ChargeItem, type GoalItem } from '@/lib/entrepreneur';
-import { adminCreateUser, adminListUsers, adminSetSubscription, dbAddCategory, dbAddCharge, dbAddGoal, dbDeleteCategory, dbDeleteCharge, dbDeleteGoal, dbPayCharge, dbUpdateCategory, dbUpdateChargeAmount, dbUpdateGoal, fetchUserModules, getCachedAccess, getCachedModules, seedDefaultCategoriesIfEmpty, setCachedAccess, setCachedModules, type AdminUserRow } from '@/lib/supabase-modules';
+import { adminCreateUser, adminGetLastSeen, adminListUsers, adminSetSubscription, dbAddCategory, dbAddCharge, dbAddGoal, dbDeleteCategory, dbDeleteCharge, dbDeleteGoal, dbPayCharge, dbUpdateCategory, dbUpdateChargeAmount, dbUpdateGoal, fetchUserModules, getCachedAccess, getCachedModules, seedDefaultCategoriesIfEmpty, setCachedAccess, setCachedModules, touchLastSeen, type AdminUserRow } from '@/lib/supabase-modules';
 
 const CHECKOUT_URL = 'https://atomopay.com.br';
 
@@ -241,13 +241,23 @@ export function Platform({ screen = 'overview' }: { screen?: Screen }) {
 
   const loadAdminUsers = async () => {
     setAdminLoading(true);
-    const list = await adminListUsers();
+    const [list, seenMap] = await Promise.all([adminListUsers(), adminGetLastSeen()]);
     setAdminUsers(list);
+    if (Object.keys(seenMap).length > 0) {
+      setLastSeenMap((prev) => ({ ...seenMap, ...prev }));
+    }
     setAdminLoading(false);
   };
 
   useEffect(() => {
     if (!user?.id || !hasAccess) return;
+    void touchLastSeen();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void touchLastSeen();
+      }
+    }, 60_000);
+
     const channel = supabase.channel('novamoney:presence', {
       config: { presence: { key: user.id } },
     });
@@ -273,6 +283,7 @@ export function Platform({ screen = 'overview' }: { screen?: Screen }) {
       });
 
     return () => {
+      window.clearInterval(intervalId);
       void supabase.removeChannel(channel);
     };
   }, [user?.id, hasAccess]);

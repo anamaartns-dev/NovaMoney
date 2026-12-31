@@ -225,6 +225,30 @@ export async function adminListUsers(): Promise<AdminUserRow[]> {
     return data as AdminUserRow[];
 }
 
+export async function touchLastSeen() {
+    try {
+        await db.rpc('touch_last_seen');
+    } catch {
+        // Ignore if RPC is not deployed yet
+    }
+}
+
+export async function adminGetLastSeen(): Promise<Record<string, string>> {
+    try {
+        const { data, error } = await db.rpc('admin_get_last_seen');
+        if (error || !Array.isArray(data)) return {};
+        const map: Record<string, string> = {};
+        for (const row of data as { user_id?: string; last_seen_at?: string | null }[]) {
+            if (row.user_id && row.last_seen_at) {
+                map[row.user_id] = row.last_seen_at;
+            }
+        }
+        return map;
+    } catch {
+        return {};
+    }
+}
+
 export async function adminSetSubscription(
     targetUserId: string,
     newStatus: 'active' | 'inactive',
