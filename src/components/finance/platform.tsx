@@ -61,6 +61,8 @@ export function Platform({ screen = 'overview' }: { screen?: Screen }) {
   const [newUserDuration, setNewUserDuration] = useState<'7' | '365' | 'lifetime'>('365');
   const [creatingUser, setCreatingUser] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState('');
+  const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
+  const [lastSeenMap, setLastSeenMap] = useState<Record<string, string>>({});
 
   // Estados da alteração de senha nas Configurações
   const [nextPassword, setNextPassword] = useState('');
@@ -243,6 +245,37 @@ export function Platform({ screen = 'overview' }: { screen?: Screen }) {
     setAdminUsers(list);
     setAdminLoading(false);
   };
+
+  useEffect(() => {
+    if (!user?.id || !hasAccess) return;
+    const channel = supabase.channel('novamoney:presence', {
+      config: { presence: { key: user.id } },
+    });
+
+    const syncPresence = () => {
+      const state = channel.presenceState();
+      setOnlineUserIds(Object.keys(state));
+    };
+
+    channel
+      .on('presence', { event: 'sync' }, syncPresence)
+      .on('presence', { event: 'leave' }, ({ key }) => {
+        if (!key) return;
+        setLastSeenMap((prev) => ({ ...prev, [key]: new Date().toISOString() }));
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.track({
+            user_id: user.id,
+            online_at: new Date().toISOString(),
+          });
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id, hasAccess]);
 
   useEffect(() => {
     if (adminView && isAdmin) {
@@ -588,6 +621,16 @@ export function Platform({ screen = 'overview' }: { screen?: Screen }) {
                       const isSelf = u.user_id === user?.id;
                       const isExpired = u.expires_at ? new Date(u.expires_at).getTime() < Date.now() : false;
                       const isCurrentlyActive = u.status === 'active' && !isExpired;
+                      const isOnline = isSelf || onlineUserIds.includes(u.user_id);
+                      const lastSeenIso = lastSeenMap[u.user_id] ?? u.last_sign_in_at ?? null;
+                      const lastSeenText = lastSeenIso
+                        ? new Date(lastSeenIso).toLocaleString('pt-BR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : null;
 
                       return (
                         <div className="budget-row category-budget-row" key={u.user_id}>
@@ -598,6 +641,33 @@ export function Platform({ screen = 'overview' }: { screen?: Screen }) {
                             <div className="charge-title-row">
                               <strong>{u.email}</strong>
                               {isSelf && <span className="charge-link-badge">Você (Admin)</span>}
+                              {isOnline ? (
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    fontSize: '0.75rem',
+                                    color: '#16a34a',
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      width: '7px',
+                                      height: '7px',
+                                      borderRadius: '50%',
+                                      background: '#16a34a',
+                                      display: 'inline-block',
+                                    }}
+                                  />
+                                  Online agora
+                                </span>
+                              ) : lastSeenText ? (
+                                <span style={{ fontSize: '0.74rem', opacity: 0.65 }}>
+                                  Online pela última vez em {lastSeenText}
+                                </span>
+                              ) : null}
                             </div>
                             <small>
                               Plano: <strong>{u.plan}</strong> • Cadastro: {new Date(u.created_at).toLocaleDateString('pt-BR')} •{' '}

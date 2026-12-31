@@ -216,6 +216,7 @@ export interface AdminUserRow {
     status: 'active' | 'inactive' | 'past_due' | 'canceled';
     plan: string;
     expires_at: string | null;
+    last_sign_in_at?: string | null;
 }
 
 export async function adminListUsers(): Promise<AdminUserRow[]> {
